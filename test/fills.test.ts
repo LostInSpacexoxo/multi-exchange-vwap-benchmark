@@ -15,7 +15,7 @@ const fill = {
   orderId: 'id, "a"',
 };
 test("CSV BOM, CRLF, escaped quotes, UTC and rebates", () => {
-  assert.deepEqual(parseFills("\ufeff" + header + "\r\n" + row + "\r\n", "csv"), [fill]);
+  assert.deepEqual(parseFills(`\ufeff${header}\r\n${row}\r\n`, "csv"), [fill]);
 });
 test("JSONL accepts seconds, milliseconds, compact and linear symbols", () => {
   const lines = [
@@ -34,12 +34,12 @@ test("required columns and bad CSV records have context", () => {
     header,
     header.replace("price", "price2"),
     header.replace("price", "fee"),
-    header + "\n1,2",
-    header + '\n"oops',
+    `${header}\n1,2`,
+    `${header}\n"oops`,
   ]) {
     assert.throws(() => parseFills(data, "csv"), /CSV|fills|column|header/i);
   }
-  assert.throws(() => parseFills(header + "\n" + row.replace("Buy", "hold"), "csv"), /2.*side/);
+  assert.throws(() => parseFills(`${header}\n${row.replace("Buy", "hold")}`, "csv"), /2.*side/);
 });
 test("reject malformed fields with line and field", () => {
   for (const [key, value] of Object.entries({
@@ -53,8 +53,8 @@ test("reject malformed fields with line and field", () => {
     symbol: "BTC/USDT:BTC",
   })) {
     assert.throws(
-      () => parseFills("\n" + JSON.stringify({ ...fill, [key]: value }), "jsonl"),
-      new RegExp("2.*" + key),
+      () => parseFills(`\n${JSON.stringify({ ...fill, [key]: value })}`, "jsonl"),
+      new RegExp(`2.*${key}`),
     );
   }
   for (const data of [
