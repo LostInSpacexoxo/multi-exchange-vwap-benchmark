@@ -1,0 +1,5 @@
+timestamp,exchange,symbol,side,price,quantity,fee,orderId
+2025-01-01T00:01:10Z,binance,BTC/USDT,buy,95010,0.2,1.9,A
+2025-01-01T00:01:20Z,binance,BTC/USDT,buy,95040,0.1,0.95,A
+2025-01-01T00:01:15Z,bybit,BTC/USDT,buy,94990,0.3,2.85,B
+2025-01-01T00:01:25Z,bybit,BTC/USDT,sell,94980,0.1,,C
