@@ -11,7 +11,7 @@ import {
   type Scorecard,
 } from "./benchmark.js";
 import { exchanges, parseExchange, parseFills } from "./fills.js";
-import { formatScorecard } from "./report.js";
+import { formatScorecard, readScorecard } from "./report.js";
 
 const usage = `vwap-benchmark 0.1.0 — keyless execution analysis
 
@@ -76,15 +76,7 @@ async function main() {
       values.offline
     )
       throw Error("use compare --scorecard with only --format");
-    card = JSON.parse(await readFile(values.scorecard, "utf8"));
-    if (
-      !card ||
-      !Object.hasOwn(intervals, card.interval) ||
-      !Array.isArray(card.groups) ||
-      !card.groups.length ||
-      card.groups.some((g) => !g || !Number.isFinite(g.slippageVwapBps))
-    )
-      throw Error("invalid scorecard");
+    card = readScorecard(await readFile(values.scorecard, "utf8"));
   } else {
     if (!values.fills) throw Error("--fills is required");
     const interval = values.interval ?? "1m";

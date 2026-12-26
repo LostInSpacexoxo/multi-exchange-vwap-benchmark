@@ -118,3 +118,18 @@ test("reject empty, zero volume, duplicate bars, crossed and invalid levels", as
     );
   }
 });
+test("snapshot slippage stays available when fill and book minutes differ", async () => {
+  const card = await benchmark([{ ...fill, side: "sell", timestamp: t + 60000, fee: -2 }], {
+    provider,
+  });
+  const row = card.fills[0];
+  assert.ok(row);
+  assert.equal(row.slippageMidBps, null);
+  assert.equal(row.snapshotSlippageBps, -600);
+  assert.equal(row.netSlippageBps, (3 / 110) * 10000);
+});
+test("reject non-numeric book levels from untyped providers", async () => {
+  const data = JSON.parse(JSON.stringify(market));
+  data.book.asks[1][0] = "101";
+  await assert.rejects(benchmark([fill], { provider: async () => data }), /book/);
+});

@@ -1,4 +1,5 @@
-import { compare, type FillResult, type Group, type Scorecard } from "./benchmark.js";
+import { compare, type FillResult, type Group, intervals, type Scorecard } from "./benchmark.js";
+import { exchanges } from "./fills.js";
 
 export type Format = "table" | "markdown" | "json";
 
@@ -116,4 +117,53 @@ export function formatScorecard(card: Scorecard, format: Format = "table", ranke
       ),
     );
   return sections.join("\n\n");
+}
+
+// Validate persisted data before sorting or copying any fields into the report.
+export function readScorecard(json: string): Scorecard {
+  const card: Scorecard = JSON.parse(json);
+  const timestamp = (value: string) =>
+    typeof value === "string" &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value;
+  function valid(g: Group) {
+    return (
+      g &&
+      typeof g.exchange === "string" &&
+      Object.hasOwn(exchanges, g.exchange) &&
+      typeof g.symbol === "string" &&
+      /^[A-Z0-9]+\/[A-Z0-9]+(?:-PERP)?$/.test(g.symbol) &&
+      (g.side === "buy" || g.side === "sell") &&
+      timestamp(g.bucket) &&
+      timestamp(g.bookTime) &&
+      Number.isSafeInteger(g.count) &&
+      g.count > 0 &&
+      Number.isSafeInteger(g.candleCount) &&
+      g.candleCount > 0 &&
+      [g.quantity, g.executionPrice, g.arrival, g.vwap, g.twap, g.mid, g.volume].every(
+        (n) => Number.isFinite(n) && n > 0,
+      ) &&
+      [
+        g.slippageVwapBps,
+        g.slippageTwapBps,
+        g.shortfallBps,
+        g.shortfallQuote,
+        g.snapshotSlippageBps,
+        g.participationPct,
+      ].every(Number.isFinite) &&
+      [g.fee, g.netSlippageBps, g.depthPrice, g.depthCostBps, g.slippageMidBps].every(
+        (n) => n === null || Number.isFinite(n),
+      )
+    );
+  }
+  if (
+    !card ||
+    typeof card.interval !== "string" ||
+    !Object.hasOwn(intervals, card.interval) ||
+    !Array.isArray(card.groups) ||
+    !card.groups.length ||
+    !card.groups.every(valid)
+  )
+    throw Error("invalid scorecard");
+  return card;
 }

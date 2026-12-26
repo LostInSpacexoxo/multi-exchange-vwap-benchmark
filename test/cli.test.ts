@@ -67,3 +67,32 @@ test("invalid inputs exit nonzero without emitting a partial scorecard", () => {
     assert.match(result.stderr, /error/i);
   }
 });
+test("JSONL replay reports fill timestamps and IDs, malformed saved groups fail", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "vwap-jsonl-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = join(dir, "input.jsonl");
+  const input = {
+    exchange: "binance",
+    symbol: "BTCUSDT",
+    timestamp: 1735689670,
+    side: "buy",
+    price: 95010,
+    quantity: 0.2,
+    order_id: "abc",
+  };
+  writeFileSync(file, JSON.stringify(input));
+  const data = JSON.parse(run("benchmark", "--offline", "--fills", file, "--format", "json"));
+  assert.equal(data.fills[0].timestamp, "2025-01-01T00:01:10.000Z");
+  assert.equal(data.fills[0].orderId, "abc");
+  assert.equal(data.groups[0].vwap, 95000);
+  for (const group of [
+    { slippageVwapBps: 0 },
+    { ...data.groups[0], symbol: "invalid|symbol" },
+    { ...data.groups[0], bookTime: "invalid" },
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...data, groups: [group] }));
+    const result = cli("compare", "--scorecard", file, "--format", "json");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /invalid scorecard/);
+  }
+});

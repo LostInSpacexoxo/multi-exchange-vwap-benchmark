@@ -1,4 +1,4 @@
-import { type Exchange, type Fill, normalizeFill, positive, type Side } from "./fills.js";
+import { type Exchange, type Fill, normalizeFill, type Side } from "./fills.js";
 
 export const intervals = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60 } as const;
 export type Interval = keyof typeof intervals;
@@ -58,9 +58,10 @@ function prices({ candles, book }: Market, { start, end }: Window) {
     total += c.close;
   }
   if (!volume) throw Error("zero candle volume");
+  if (!Number.isSafeInteger(book.time)) throw Error("invalid book timestamp");
   for (const [price, size] of [...book.bids, ...book.asks]) {
-    positive(price, "book price");
-    positive(size, "book size");
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(size) || size <= 0)
+      throw Error("invalid book price or size");
   }
   const bids = [...book.bids].sort((a, b) => b[0] - a[0]);
   const asks = [...book.asks].sort((a, b) => a[0] - b[0]);
@@ -141,6 +142,18 @@ export interface Scorecard {
   groups: Group[];
 }
 
+// Some SDKs reject with a response object. Keep request configuration out of diagnostics.
+function sdkMessage(error: unknown): string {
+  if (error && typeof error === "object") {
+    const data = error as Record<string, unknown>;
+    const message = [data.message, data.msg, data.retMsg, data["err-msg"], data.error].find(
+      (x) => typeof x === "string",
+    );
+    if (message) return message;
+  }
+  return "public SDK request failed";
+}
+
 export async function benchmark(input: readonly Fill[], options: Options = {}): Promise<Scorecard> {
   const interval = options.interval ?? "1m";
   if (!Object.hasOwn(intervals, interval)) throw Error("unsupported interval");
@@ -195,7 +208,7 @@ export async function benchmark(input: readonly Fill[], options: Options = {}): 
         });
       }
     } catch (e) {
-      const detail = e instanceof Error ? e.message : "public SDK request failed";
+      const detail = e instanceof Error ? e.message : sdkMessage(e);
       throw Error(`${exchange} ${symbol} ${bucket}: ${detail}`, { cause: e });
     }
   }
