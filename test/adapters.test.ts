@@ -61,7 +61,12 @@ function setup(exchange: Exchange, perp: boolean) {
       const host = perp ? "fapi.binance.com" : "api.binance.com";
       const prefix = perp ? "/fapi/v1" : "/api/v3";
       get(host, `${prefix}/klines`, { symbol: "BTCUSDT", interval: "1m", ...ms }, [bar]);
-      get(host, `${prefix}/depth`, { symbol: "BTCUSDT", limit: 100 }, common);
+      get(
+        host,
+        `${prefix}/depth`,
+        { symbol: "BTCUSDT", limit: 100 },
+        perp ? { ...common, E: t } : common,
+      );
       break;
     }
     case "bybit": {
@@ -135,7 +140,7 @@ function setup(exchange: Exchange, perp: boolean) {
           host,
           `${prefix}/order_book`,
           { contract: "BTC_USDT", limit: 100 },
-          { current: t, bids: [{ p: 104, s: 20 }], asks: [{ p: 106, s: 20 }] },
+          { current: sec, bids: [{ p: 104, s: 20 }], asks: [{ p: 106, s: 20 }] },
         );
         get(host, `${prefix}/contracts/BTC_USDT`, {}, { quanto_multiplier: "0.1" });
       } else {
@@ -168,7 +173,7 @@ function setup(exchange: Exchange, perp: boolean) {
           host,
           "/api/v1/level2/depth100",
           { symbol: "XBTUSDTM" },
-          response({ bids: [[104, 20]], asks: [[106, 20]] }),
+          response({ bids: [[104, 20]], asks: [[106, 20]], ts: t * 1e6 }),
         );
         get(host, "/api/v1/contracts/XBTUSDTM", {}, response({ multiplier: 0.1 }));
       } else {
@@ -307,9 +312,13 @@ function setup(exchange: Exchange, perp: boolean) {
 for (const exchange of Object.keys(exchanges) as Exchange[]) {
   for (const perp of [false, true]) {
     test(`${exchange} ${perp ? "perpetual" : "spot"} public SDK requests and native headers`, async () => {
+      const before = Date.now();
       const market = await liveMarket(setup(exchange, perp));
       assert.deepEqual(nock.pendingMocks(), []);
       assert.deepEqual(market.candles, [{ time: t, ...named }]);
+      if (!perp && (exchange === "binance" || exchange === "kraken"))
+        assert.ok(market.book.time >= before && market.book.time <= Date.now());
+      else assert.equal(market.book.time, t);
       assert.deepEqual(market.book.asks, common.asks);
       assert.deepEqual(market.book.bids, common.bids);
     });

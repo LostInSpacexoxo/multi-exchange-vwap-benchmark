@@ -34,6 +34,13 @@ function candle(
 function standard([t, o, h, l, c, v]: unknown[]) {
   return candle(t, o, h, l, c, v);
 }
+// Gate futures can use fractional seconds. KuCoin futures uses nanoseconds.
+function snapshotTime(value: unknown) {
+  const time = positive(value, "book time");
+  if (time < 1e11) return Math.round(time * 1000);
+  if (time >= 1e17) return Math.floor(time / 1e6);
+  return time;
+}
 function book(
   { bids, asks }: { bids: unknown[][]; asks: unknown[][] },
   time: unknown = Date.now(),
@@ -43,7 +50,7 @@ function book(
     positive(p, "price"),
     positive(q, "size") * scale,
   ];
-  return { time: positive(time, "book time"), bids: bids.map(level), asks: asks.map(level) };
+  return { time: snapshotTime(time), bids: bids.map(level), asks: asks.map(level) };
 }
 function first<T>(result: T[]): T {
   const item = result[0];
@@ -56,9 +63,11 @@ const binance: Adapter = async ({ base, quote, perp, start, end }) => {
   const symbol = base + quote;
   const [bars, depth] = await Promise.all([
     client.getKlines({ symbol, interval: "1m", startTime: start, endTime: end - 1 }),
-    client.getOrderBook({ symbol, limit: 100 }),
+    client
+      .getOrderBook({ symbol, limit: 100 })
+      .then((depth) => book(depth, "E" in depth ? depth.E : Date.now())),
   ]);
-  return { candles: bars.map(standard), book: book(depth) };
+  return { candles: bars.map(standard), book: depth };
 };
 const bybit: Adapter = async ({ base, quote, perp, start, end }) => {
   const client = new RestClientV5({}, network);
@@ -163,7 +172,7 @@ const kucoin: Adapter = async ({ base, quote, perp, start, end, from, to }) => {
   const scale = positive(info.data.multiplier, "contract multiplier");
   return {
     candles: bars.data.map(([t, o, h, l, c, v]) => candle(t, o, h, l, c, v * scale)),
-    book: book(depth.data, undefined, scale),
+    book: book(depth.data, depth.data.ts, scale),
   };
 };
 const coinbase: Adapter = async ({ base, quote, perp, from, to }) => {
@@ -208,13 +217,15 @@ const kraken: Adapter = async ({ base, quote, perp, from, to }) => {
     const client = new KrakenSpot({}, network);
     const [bars, depth] = await Promise.all([
       client.getCandles({ pair, interval: 1, since: from }),
-      client.getOrderBook({ pair, count: 100 }),
+      client
+        .getOrderBook({ pair, count: 100 })
+        .then((depth) => book(first(Object.values(depth.result)))),
     ]);
     const data = Object.values(bars.result).find((x) => Array.isArray(x));
     if (!data) throw Error("no OHLC candles");
     return {
       candles: data.map(([t, o, h, l, c, , v]) => candle(t * 1000, o, h, l, c, v)),
-      book: book(first(Object.values(depth.result))),
+      book: depth,
     };
   }
   const client = new DerivativesClient({}, network);
